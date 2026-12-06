@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -7,16 +6,62 @@ public class ZombieMovement : MonoBehaviour
 {
     [SerializeField] private PlayerMovement target;
 
+    [Header("Обнаружение курьера")]
+    [SerializeField, Min(0.1f)] private float detectionRadius = 8f;
+    [SerializeField, Min(0.1f)] private float loseTargetRadius = 12f;
+    [SerializeField, Min(0f)] private float searchDuration = 3f;
+    [SerializeField, Min(0f)] private float eyeHeight = 1.2f;
+
+    [Header("Обычная атака")]
     [SerializeField, Min(0.1f)] private float attackRange = 1.4f;
     [SerializeField, Min(1)] private int damage = 1;
-    [SerializeField, Min(0f)] private float hitDelay = 0.8f;
-    [SerializeField, Min(0.1f)] private float attackDuration = 2.9f;
+    [SerializeField, Min(0f)] private float hitDelay = 0.5f;
+    [SerializeField, Min(0.1f)] private float attackDuration = 1.8f;
+
+    [Header("Рывок")]
+    [SerializeField] private bool canCharge;
+    [SerializeField, Min(0.1f)] private float chargeMinDistance = 3f;
+    [SerializeField, Min(0.1f)] private float chargeMaxDistance = 8f;
+    [SerializeField, Min(0.1f)] private float windupDuration = 0.8f;
+    [SerializeField, Min(0.1f)] private float chargeSpeed = 8f;
+    [SerializeField, Min(0.1f)] private float chargeDuration = 1.2f;
+    [SerializeField, Min(0.1f)] private float recoveryDuration = 1.2f;
+    [SerializeField, Min(0.1f)] private float chargeCooldown = 5f;
+
+    private enum State
+    {
+        Chase,
+        Attack,
+        Windup,
+        Charge,
+        Recovery
+    }
 
     private NavMeshAgent agent;
     private Animator animator;
     private Health health;
     private Health targetHealth;
-    private bool isAttacking;
+
+    private State state;
+    private float stateEndTime;
+    private float hitTime;
+    private float nextChargeTime;
+    private bool hitResolved;
+
+    private Vector3 chargeDestination;
+    private Vector3 lastSeenPosition;
+    private bool hasDetectedTarget;
+    private bool canSeeTarget;
+    private float lastSeenTime;
+
+    private float normalSpeed;
+    private float normalAcceleration;
+    private float normalStoppingDistance;
+
+    private bool AgentReady =>
+        agent != null &&
+        agent.isActiveAndEnabled &&
+        agent.isOnNavMesh;
 
     private void Awake()
     {
@@ -24,12 +69,18 @@ public class ZombieMovement : MonoBehaviour
         animator = GetComponentInChildren<Animator>();
         health = GetComponent<Health>();
 
+        normalSpeed = agent.speed;
+        normalAcceleration = agent.acceleration;
+        normalStoppingDistance = agent.stoppingDistance;
+
         Initialize(target);
     }
 
     public void Initialize(PlayerMovement newTarget)
     {
+        ForgetTarget();
         target = newTarget;
+
         targetHealth = target != null
             ? target.GetComponent<Health>()
             : null;
@@ -37,54 +88,277 @@ public class ZombieMovement : MonoBehaviour
 
     private void Update()
     {
-        if (!agent.isActiveAndEnabled || !agent.isOnNavMesh)
-        {
+        if (!AgentReady)
             return;
-        }
 
         if (!CanAct())
         {
-            agent.isStopped = true;
+            ForgetTarget();
             return;
         }
 
-        if (isAttacking)
+        if (!UpdateDetection())
+            return;
+
+        switch (state)
         {
-            agent.isStopped = true;
-            return;
-        }
+            case State.Chase:
+                Chase();
+                break;
 
-        if (animator != null && IsTargetInRange())
-        {
-            StartCoroutine(Attack());
-            return;
-        }
+            case State.Attack:
+                UpdateAttack();
+                break;
 
-        agent.isStopped = false;
-        agent.SetDestination(target.transform.position);
+            case State.Windup:
+                if (Time.time >= stateEndTime)
+                    StartCharge();
+                break;
+
+            case State.Charge:
+                UpdateCharge();
+                break;
+
+            case State.Recovery:
+                if (Time.time >= stateEndTime)
+                    state = State.Chase;
+                break;
+        }
     }
 
     private void LateUpdate()
     {
         if (animator == null)
+            return;
+
+        bool isMoving =
+            AgentReady &&
+            !agent.isStopped &&
+            (state == State.Chase || state == State.Charge) &&
+            agent.velocity.sqrMagnitude > 0.01f;
+
+        animator.SetBool("IsMoving", isMoving);
+    }
+
+    private void Chase()
+    {
+        float distance = DistanceToTarget();
+
+        if (canSeeTarget && distance <= attackRange)
         {
+            StartAttack();
             return;
         }
 
-        bool isMoving = false;
-
-        if (!isAttacking &&
-            agent.isActiveAndEnabled &&
-            agent.isOnNavMesh &&
-            !agent.isStopped)
+        if (canCharge && canSeeTarget &&
+            Time.time >= nextChargeTime &&
+            distance >= chargeMinDistance &&
+            distance <= chargeMaxDistance)
         {
-            Vector3 velocity = agent.velocity;
-            velocity.y = 0f;
+            Vector3 destination = target.transform.position;
+            destination.y = agent.nextPosition.y;
 
-            isMoving = velocity.sqrMagnitude > 0.01f;
+            if (!agent.Raycast(destination, out NavMeshHit _))
+            {
+                StartWindup(destination);
+                return;
+            }
         }
 
-        animator.SetBool("IsMoving", isMoving);
+        agent.isStopped = false;
+        agent.SetDestination(lastSeenPosition);
+    }
+
+    private void StartAttack()
+    {
+        state = State.Attack;
+        hitResolved = false;
+
+        hitTime = Time.time + hitDelay;
+        stateEndTime = Time.time +
+            Mathf.Max(attackDuration, hitDelay);
+
+        StopMoving();
+        FacePosition(target.transform.position);
+
+        if (animator != null)
+        {
+            animator.SetBool("IsMoving", false);
+            animator.SetTrigger("Attack");
+        }
+    }
+
+    private void UpdateAttack()
+    {
+        if (!hitResolved && Time.time >= hitTime)
+        {
+            hitResolved = true;
+
+            if (DistanceToTarget() <= attackRange && HasClearSight())
+                targetHealth.TakeDamage(damage);
+        }
+
+        if (Time.time >= stateEndTime)
+            state = State.Chase;
+    }
+
+    private void StartWindup(Vector3 destination)
+    {
+        state = State.Windup;
+        chargeDestination = destination;
+
+        stateEndTime = Time.time + windupDuration;
+        nextChargeTime = Time.time + chargeCooldown;
+
+        StopMoving();
+        FacePosition(chargeDestination);
+
+        if (animator != null)
+            animator.SetBool("IsMoving", false);
+    }
+
+    private void StartCharge()
+    {
+        if (agent.Raycast(chargeDestination, out NavMeshHit _))
+        {
+            StartRecovery();
+            return;
+        }
+
+        agent.speed = chargeSpeed;
+        agent.acceleration = 60f;
+        agent.stoppingDistance = 0.1f;
+        agent.isStopped = false;
+
+        if (!agent.SetDestination(chargeDestination))
+        {
+            StartRecovery();
+            return;
+        }
+
+        state = State.Charge;
+        hitResolved = false;
+        stateEndTime = Time.time + chargeDuration;
+    }
+
+    private void UpdateCharge()
+    {
+        if (!hitResolved &&
+            DistanceToTarget() <= attackRange &&
+            HasClearSight())
+        {
+            hitResolved = true;
+            targetHealth.TakeDamage(damage);
+            StartRecovery();
+            return;
+        }
+
+        bool hasArrived =
+            !agent.pathPending &&
+            agent.remainingDistance <= 0.2f;
+
+        if (hasArrived || Time.time >= stateEndTime)
+            StartRecovery();
+    }
+
+    private void StartRecovery()
+    {
+        RestoreMovement();
+        StopMoving();
+
+        state = State.Recovery;
+        stateEndTime = Time.time + recoveryDuration;
+
+        if (animator != null)
+            animator.SetBool("IsMoving", false);
+    }
+
+    private bool UpdateDetection()
+    {
+        float distance = DistanceToTarget();
+        float allowedRadius = hasDetectedTarget
+            ? Mathf.Max(detectionRadius, loseTargetRadius)
+            : detectionRadius;
+
+        if (distance > allowedRadius)
+        {
+            ForgetTarget();
+            return false;
+        }
+
+        canSeeTarget = HasClearSight();
+
+        if (canSeeTarget)
+        {
+            hasDetectedTarget = true;
+            lastSeenTime = Time.time;
+            lastSeenPosition = target.transform.position;
+            return true;
+        }
+
+        if (!hasDetectedTarget ||
+            Time.time - lastSeenTime > searchDuration)
+        {
+            ForgetTarget();
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool HasClearSight()
+    {
+        Vector3 start = transform.position + Vector3.up * eyeHeight;
+        Vector3 end = target.transform.position + Vector3.up * 0.5f;
+        Vector3 direction = end - start;
+        float distance = direction.magnitude;
+
+        if (distance < 0.001f)
+            return true;
+
+        RaycastHit[] hits = Physics.RaycastAll(
+            start,
+            direction / distance,
+            distance,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore
+        );
+
+        foreach (RaycastHit hit in hits)
+        {
+            Transform obstacle = hit.collider.transform;
+
+            if (obstacle == transform || obstacle.IsChildOf(transform))
+                continue;
+
+            if (obstacle == target.transform ||
+                obstacle.IsChildOf(target.transform))
+                continue;
+
+            if (hit.collider.GetComponentInParent<ZombieMovement>() != null)
+                continue;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private void ForgetTarget()
+    {
+        hasDetectedTarget = false;
+        canSeeTarget = false;
+        hitResolved = true;
+        state = State.Chase;
+
+        RestoreMovement();
+        StopMoving();
+
+        if (animator != null)
+        {
+            animator.SetBool("IsMoving", false);
+            animator.ResetTrigger("Attack");
+        }
     }
 
     private bool CanAct()
@@ -96,58 +370,46 @@ public class ZombieMovement : MonoBehaviour
             !targetHealth.IsDead;
     }
 
-    private bool IsTargetInRange()
+    private float DistanceToTarget()
     {
-        Vector3 difference = target.transform.position - transform.position;
+        Vector3 difference =
+            target.transform.position - transform.position;
+
         difference.y = 0f;
 
-        return difference.sqrMagnitude <= attackRange * attackRange;
+        return difference.magnitude;
     }
 
-    private IEnumerator Attack()
+    private void FacePosition(Vector3 position)
     {
-        isAttacking = true;
-        agent.isStopped = true;
-        agent.ResetPath();
-
-        Vector3 direction = target.transform.position - transform.position;
+        Vector3 direction = position - transform.position;
         direction.y = 0f;
 
         if (direction.sqrMagnitude > 0.001f)
-        {
             transform.rotation = Quaternion.LookRotation(direction);
-        }
+    }
 
-        animator.SetBool("IsMoving", false);
-        animator.SetTrigger("Attack");
+    private void StopMoving()
+    {
+        if (!AgentReady)
+            return;
 
-        yield return new WaitForSeconds(hitDelay);
+        agent.isStopped = true;
+        agent.ResetPath();
+    }
 
-        if (CanAct() && IsTargetInRange())
-        {
-            targetHealth.TakeDamage(damage);
+    private void RestoreMovement()
+    {
+        if (agent == null)
+            return;
 
-            Debug.Log(
-                $"Здоровье курьера: {targetHealth.CurrentHealth}/{targetHealth.MaxHealth}",
-                targetHealth
-            );
-        }
-
-        yield return new WaitForSeconds(
-            Mathf.Max(0f, attackDuration - hitDelay)
-        );
-
-        isAttacking = false;
+        agent.speed = normalSpeed;
+        agent.acceleration = normalAcceleration;
+        agent.stoppingDistance = normalStoppingDistance;
     }
 
     private void OnDisable()
     {
-        StopAllCoroutines();
-        isAttacking = false;
-
-        if (animator != null)
-        {
-            animator.ResetTrigger("Attack");
-        }
+        ForgetTarget();
     }
 }
