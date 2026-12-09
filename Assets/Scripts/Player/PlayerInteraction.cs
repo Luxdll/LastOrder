@@ -48,7 +48,10 @@ public class PlayerInteraction : MonoBehaviour
                 : "E — включить ворота");
 
             if (ReadPickupInput())
+            {
                 courtyard.Activate();
+                SetPrompt(string.Empty);
+            }
 
             return;
         }

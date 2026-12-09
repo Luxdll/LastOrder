@@ -12,6 +12,25 @@ public class CourtyardStage : MonoBehaviour
     [SerializeField] private CourtyardWaves waves;
 
     private float activationTime;
+    private InteractionHighlight panelHighlight;
+
+    private void Awake()
+    {
+        if (controlPanel != null && !controlPanel.TryGetComponent(out panelHighlight))
+            panelHighlight = controlPanel.gameObject.AddComponent<InteractionHighlight>();
+    }
+
+    private void OnEnable()
+    {
+        if (panelHighlight != null)
+            panelHighlight.SetHighlighted(IsActive && !IsActivated);
+    }
+
+    private void OnDisable()
+    {
+        if (panelHighlight != null)
+            panelHighlight.SetHighlighted(false);
+    }
 
     public int KilledCount => waves != null ? waves.KilledCount : 0;
 
@@ -56,6 +75,9 @@ public class CourtyardStage : MonoBehaviour
         }
 
         IsActive = true;
+
+        if (panelHighlight != null)
+            panelHighlight.SetHighlighted(true);
     }
 
     public void Activate()
@@ -64,6 +86,9 @@ public class CourtyardStage : MonoBehaviour
             return;
 
         IsActivated = true;
+
+        if (panelHighlight != null)
+            panelHighlight.SetHighlighted(false);
         activationTime = Time.time;
 
         if (waves != null)
