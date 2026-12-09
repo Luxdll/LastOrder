@@ -8,6 +8,7 @@ public class RunSession : MonoBehaviour
 {
     [SerializeField] private ZombieSpawner spawner;
     [SerializeField] private AudioSource music;
+    [SerializeField] private CourtyardStage courtyard;
 
     private Health health;
     private PlayerMovement movement;
@@ -27,7 +28,8 @@ public class RunSession : MonoBehaviour
         Time.time - startTime;
 
     public int KilledCount =>
-        spawner != null ? spawner.KilledCount : 0;
+        (spawner != null ? spawner.KilledCount : 0) +
+        (courtyard != null ? courtyard.KilledCount : 0);
 
     public int RemainingHealth => health.CurrentHealth;
 
@@ -82,7 +84,8 @@ public class RunSession : MonoBehaviour
             IsFinished ||
             health.IsDead ||
             spawner == null ||
-            !spawner.IsCleared)
+            !spawner.IsCleared ||
+            (courtyard != null && !courtyard.IsComplete))
         {
             return;
         }

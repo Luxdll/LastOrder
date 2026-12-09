@@ -3,6 +3,8 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider))]
 public class FinishZone : MonoBehaviour
 {
+    [SerializeField] private CourtyardStage courtyard;
+    [SerializeField] private bool startCourtyard;
     private void OnTriggerEnter(Collider other)
     {
         RunSession session =
@@ -10,7 +12,15 @@ public class FinishZone : MonoBehaviour
 
         if (session != null)
         {
-            session.CompleteDelivery();
+            if (startCourtyard)
+            {
+                if (courtyard != null)
+                    courtyard.Enter(session);
+            }
+            else
+            {
+                session.CompleteDelivery();
+            }
         }
     }
 }
