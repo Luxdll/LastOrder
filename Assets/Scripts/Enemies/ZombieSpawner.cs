@@ -11,6 +11,8 @@ public class ZombieSpawner : MonoBehaviour
     [SerializeField] private PlayerMovement player;
     [SerializeField] private Transform spawnPointsRoot;
     [SerializeField] private SwingGate exitGate;
+    [SerializeField] private ServiceDoorEvent serviceDoorEvent;
+    [SerializeField, Min(1)] private int serviceDoorGroupSize = 3;
 
     [SerializeField, Min(1)] private int totalZombies = 50;
     [SerializeField, Min(1)] private int maxAlive = 10;
@@ -20,6 +22,10 @@ public class ZombieSpawner : MonoBehaviour
 
     private readonly List<Health> spawnedZombies = new();
     private readonly List<Health> spawnedRunners = new();
+    private readonly List<ZombieMovement> waitingRoomZombies = new();
+    private int reservedDoorCount;
+    private int ordinarySpawnedCount;
+    private int doorSpawnedCount;
 
     private Health playerHealth;
     private PlayerShooting playerShooting;
@@ -105,6 +111,25 @@ public class ZombieSpawner : MonoBehaviour
             }
         }
 
+        if (serviceDoorEvent != null)
+        {
+            if (!serviceDoorEvent.IsConfigured || !serviceDoorEvent.isActiveAndEnabled)
+            {
+                Debug.LogError("Проверь настройки Service Door Event.", this);
+                enabled = false;
+                return;
+            }
+
+            reservedDoorCount = Mathf.Max(0, Mathf.Min(
+                serviceDoorGroupSize,
+                totalZombies - 1,
+                maxAlive,
+                serviceDoorEvent.SpawnPointsRoot.childCount
+            ));
+
+            serviceDoorEvent.Opened += ReleaseRoomZombies;
+        }
+
         spawnPoints = new Transform[spawnPointsRoot.childCount];
 
         for (int i = 0; i < spawnPoints.Length; i++)
@@ -152,7 +177,19 @@ public class ZombieSpawner : MonoBehaviour
 
         nextSpawnTime = Time.time + 0.25f;
 
-        while (aliveCount < maxAlive && spawnedCount < totalZombies)
+        bool prepareDoor = reservedDoorCount > 0 &&
+            !serviceDoorEvent.HasStarted &&
+            (killedCount >= serviceDoorEvent.TriggerAfterKills ||
+                ordinarySpawnedCount >= totalZombies - reservedDoorCount);
+
+        if (prepareDoor)
+        {
+            PrepareDoorGroup();
+            return;
+        }
+
+        while (aliveCount < maxAlive &&
+            ordinarySpawnedCount < totalZombies - reservedDoorCount)
         {
             if (!TrySpawnZombie())
             {
@@ -253,12 +290,87 @@ public class ZombieSpawner : MonoBehaviour
                 spawnedRunners.Add(zombieHealth);
 
             spawnedCount++;
+            ordinarySpawnedCount++;
             aliveCount++;
 
             return true;
         }
 
         return false;
+    }
+
+    private void PrepareDoorGroup()
+    {
+        int remaining = reservedDoorCount - doorSpawnedCount;
+
+        if (aliveCount + remaining > maxAlive)
+            return;
+
+        while (doorSpawnedCount < reservedDoorCount)
+        {
+            Transform point = serviceDoorEvent.SpawnPointsRoot
+                .GetChild(doorSpawnedCount);
+
+            Physics.SyncTransforms();
+
+            if (!NavMesh.SamplePosition(
+                    point.position, out NavMeshHit hit, 0.75f, navigationFilter))
+            {
+                return;
+            }
+
+            if (Physics.CheckSphere(
+                    hit.position + Vector3.up * 0.9f,
+                    0.5f,
+                    Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore))
+            {
+                return;
+            }
+
+            Vector3 direction = player.transform.position - hit.position;
+            direction.y = 0f;
+
+            Quaternion rotation = direction.sqrMagnitude > 0.001f
+                ? Quaternion.LookRotation(direction)
+                : Quaternion.identity;
+
+            ZombieMovement zombie = Instantiate(
+                zombiePrefab, hit.position, rotation, transform
+            );
+
+            zombie.Initialize(player);
+            zombie.enabled = false;
+            waitingRoomZombies.Add(zombie);
+
+            Health zombieHealth = zombie.GetComponent<Health>();
+            zombieHealth.Died += HandleZombieDeath;
+            spawnedZombies.Add(zombieHealth);
+
+            doorSpawnedCount++;
+            spawnedCount++;
+            aliveCount++;
+        }
+
+        serviceDoorEvent.Begin();
+    }
+
+    private void ReleaseRoomZombies()
+    {
+        if (IsFinished)
+            return;
+
+        foreach (ZombieMovement zombie in waitingRoomZombies)
+        {
+            if (zombie != null &&
+                zombie.gameObject.activeInHierarchy &&
+                !zombie.GetComponent<Health>().IsDead)
+            {
+                zombie.enabled = true;
+            }
+        }
+
+        waitingRoomZombies.Clear();
     }
 
     private int CountAliveRunners()
@@ -343,6 +455,9 @@ public class ZombieSpawner : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (serviceDoorEvent != null)
+            serviceDoorEvent.Opened -= ReleaseRoomZombies;
+
         foreach (Health zombieHealth in spawnedZombies)
         {
             if (zombieHealth != null)
