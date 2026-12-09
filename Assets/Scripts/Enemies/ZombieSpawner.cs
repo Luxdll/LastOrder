@@ -5,6 +5,9 @@ using UnityEngine.AI;
 public class ZombieSpawner : MonoBehaviour
 {
     [SerializeField] private ZombieMovement zombiePrefab;
+    [SerializeField] private ZombieMovement runnerPrefab;
+    [SerializeField, Min(2)] private int runnerEvery = 5;
+    [SerializeField, Min(1)] private int maxAliveRunners = 1;
     [SerializeField] private PlayerMovement player;
     [SerializeField] private Transform spawnPointsRoot;
     [SerializeField] private SwingGate exitGate;
@@ -16,6 +19,7 @@ public class ZombieSpawner : MonoBehaviour
     [SerializeField, Min(1f)] private float minZombieDistance = 5f;
 
     private readonly List<Health> spawnedZombies = new();
+    private readonly List<Health> spawnedRunners = new();
 
     private Health playerHealth;
     private PlayerShooting playerShooting;
@@ -79,6 +83,26 @@ public class ZombieSpawner : MonoBehaviour
 
             enabled = false;
             return;
+        }
+
+        if (runnerPrefab != null)
+        {
+            NavMeshAgent runnerAgent =
+                runnerPrefab.GetComponent<NavMeshAgent>();
+
+            if (runnerAgent == null ||
+                runnerPrefab.GetComponent<Health>() == null ||
+                runnerAgent.agentTypeID != prefabAgent.agentTypeID)
+            {
+                Debug.LogError(
+                    "Проверь Runner Prefab: нужны Health, NavMeshAgent " +
+                    "и тот же Agent Type, что у обычного зомби.",
+                    this
+                );
+
+                enabled = false;
+                return;
+            }
         }
 
         spawnPoints = new Transform[spawnPointsRoot.childCount];
@@ -158,6 +182,14 @@ public class ZombieSpawner : MonoBehaviour
     {
         Physics.SyncTransforms();
 
+        bool spawnRunner = runnerPrefab != null &&
+            (spawnedCount + 1) % Mathf.Max(2, runnerEvery) == 0 &&
+            CountAliveRunners() < maxAliveRunners;
+
+        ZombieMovement selectedPrefab = spawnRunner
+            ? runnerPrefab
+            : zombiePrefab;
+
         int maxAttempts = Mathf.Max(30, spawnPoints.Length * 3);
 
         for (int attempt = 0; attempt < maxAttempts; attempt++)
@@ -205,7 +237,7 @@ public class ZombieSpawner : MonoBehaviour
             }
 
             ZombieMovement zombie = Instantiate(
-                zombiePrefab,
+                selectedPrefab,
                 hit.position,
                 Quaternion.LookRotation(direction),
                 transform
@@ -217,6 +249,9 @@ public class ZombieSpawner : MonoBehaviour
             zombieHealth.Died += HandleZombieDeath;
             spawnedZombies.Add(zombieHealth);
 
+            if (spawnRunner)
+                spawnedRunners.Add(zombieHealth);
+
             spawnedCount++;
             aliveCount++;
 
@@ -224,6 +259,19 @@ public class ZombieSpawner : MonoBehaviour
         }
 
         return false;
+    }
+
+    private int CountAliveRunners()
+    {
+        int count = 0;
+
+        foreach (Health runnerHealth in spawnedRunners)
+        {
+            if (runnerHealth != null && !runnerHealth.IsDead)
+                count++;
+        }
+
+        return count;
     }
 
     private bool IsFarFromOtherZombies(Vector3 position)
