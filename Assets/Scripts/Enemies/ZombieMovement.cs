@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.AI;
 
 [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
@@ -6,10 +6,7 @@ public class ZombieMovement : MonoBehaviour
 {
     [SerializeField] private PlayerMovement target;
 
-    [Header("Обнаружение курьера")]
-    [SerializeField, Min(0.1f)] private float detectionRadius = 8f;
-    [SerializeField, Min(0.1f)] private float loseTargetRadius = 12f;
-    [SerializeField, Min(0f)] private float searchDuration = 3f;
+    [Header("Проверка препятствий")]
     [SerializeField, Min(0f)] private float eyeHeight = 1.2f;
 
     [Header("Обычная атака")]
@@ -54,10 +51,6 @@ public class ZombieMovement : MonoBehaviour
     private bool hitResolved;
 
     private Vector3 chargeDestination;
-    private Vector3 lastSeenPosition;
-    private bool hasDetectedTarget;
-    private bool canSeeTarget;
-    private float lastSeenTime;
 
     private float normalSpeed;
     private float normalAcceleration;
@@ -83,7 +76,7 @@ public class ZombieMovement : MonoBehaviour
 
     public void Initialize(PlayerMovement newTarget)
     {
-        ForgetTarget();
+        ResetBehaviour();
         target = newTarget;
 
         targetHealth = target != null
@@ -98,12 +91,9 @@ public class ZombieMovement : MonoBehaviour
 
         if (!CanAct())
         {
-            ForgetTarget();
+            ResetBehaviour();
             return;
         }
-
-        if (!UpdateDetection())
-            return;
 
         switch (state)
         {
@@ -150,6 +140,7 @@ public class ZombieMovement : MonoBehaviour
     private void Chase()
     {
         float distance = DistanceToTarget();
+        bool canSeeTarget = HasClearSight();
 
         if (canSeeTarget && distance <= attackRange)
         {
@@ -173,7 +164,7 @@ public class ZombieMovement : MonoBehaviour
         }
 
         agent.isStopped = false;
-        agent.SetDestination(lastSeenPosition);
+        agent.SetDestination(target.transform.position);
     }
 
     private void StartAttack()
@@ -308,39 +299,6 @@ public class ZombieMovement : MonoBehaviour
             chargeWarning.rotation = warningCamera.rotation;
     }
 
-    private bool UpdateDetection()
-    {
-        float distance = DistanceToTarget();
-        float allowedRadius = hasDetectedTarget
-            ? Mathf.Max(detectionRadius, loseTargetRadius)
-            : detectionRadius;
-
-        if (distance > allowedRadius)
-        {
-            ForgetTarget();
-            return false;
-        }
-
-        canSeeTarget = HasClearSight();
-
-        if (canSeeTarget)
-        {
-            hasDetectedTarget = true;
-            lastSeenTime = Time.time;
-            lastSeenPosition = target.transform.position;
-            return true;
-        }
-
-        if (!hasDetectedTarget ||
-            Time.time - lastSeenTime > searchDuration)
-        {
-            ForgetTarget();
-            return false;
-        }
-
-        return true;
-    }
-
     private bool HasClearSight()
     {
         Vector3 start = transform.position + Vector3.up * eyeHeight;
@@ -379,13 +337,11 @@ public class ZombieMovement : MonoBehaviour
         return true;
     }
 
-    private void ForgetTarget()
+    private void ResetBehaviour()
     {
         if (chargeWarning != null)
             chargeWarning.gameObject.SetActive(false);
 
-        hasDetectedTarget = false;
-        canSeeTarget = false;
         hitResolved = true;
         state = State.Chase;
 
@@ -448,6 +404,6 @@ public class ZombieMovement : MonoBehaviour
 
     private void OnDisable()
     {
-        ForgetTarget();
+        ResetBehaviour();
     }
 }
