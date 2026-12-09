@@ -12,6 +12,7 @@ public class Health : MonoBehaviour
     public bool IsDead => currentHealth <= 0;
 
     public event Action Died;
+    public event Action Damaged;
 
     private void Awake()
     {
@@ -26,6 +27,7 @@ public class Health : MonoBehaviour
         }
 
         currentHealth = Mathf.Max(0, currentHealth - damage);
+        Damaged?.Invoke();
 
         if (IsDead)
         {

@@ -14,12 +14,66 @@ public class ThirdPersonCamera : MonoBehaviour
     [SerializeField] private OnScreenStick lookStick;
     [SerializeField, Min(1f)] private float mobileSensitivity = 120f;
 
+    [Header("Тряска при получении урона")]
+    [SerializeField] private bool damageShakeEnabled = true;
+    [SerializeField, Min(0f)] private float shakeDuration = 0.18f;
+    [SerializeField, Min(0f)] private float shakeStrength = 0.045f;
+    [SerializeField, Min(1f)] private float shakeFrequency = 22f;
+
+    private Health targetHealth;
+    private float shakeRemaining;
+
     private const float ShoulderHeight = 0.55f;
     private const float CameraRadius = 0.2f;
     private const float WallPadding = 0.05f;
 
     private float yaw;
     private float pitch = 20f;
+
+    private void OnEnable()
+    {
+        if (target == null)
+            return;
+
+        targetHealth = target.GetComponentInParent<Health>();
+
+        if (targetHealth != null)
+            targetHealth.Damaged += HandleDamage;
+    }
+
+    private void OnDisable()
+    {
+        if (targetHealth != null)
+            targetHealth.Damaged -= HandleDamage;
+
+        targetHealth = null;
+        shakeRemaining = 0f;
+    }
+
+    private void HandleDamage()
+    {
+        if (damageShakeEnabled)
+            shakeRemaining = shakeDuration;
+    }
+
+    private Vector3 GetShakeOffset()
+    {
+        if (!damageShakeEnabled || shakeRemaining <= 0f || shakeDuration <= 0f)
+        {
+            shakeRemaining = 0f;
+            return Vector3.zero;
+        }
+
+        shakeRemaining = Mathf.Max(0f, shakeRemaining - Time.deltaTime);
+        float fade = Mathf.Clamp01(shakeRemaining / shakeDuration);
+        float phase = Time.time * shakeFrequency * Mathf.PI * 2f;
+
+        return new Vector3(
+            Mathf.Sin(phase),
+            Mathf.Sin(phase * 1.17f + 1.2f),
+            0f
+        ) * shakeStrength * fade * fade;
+    }
 
     private void LateUpdate()
     {
@@ -35,7 +89,7 @@ public class ThirdPersonCamera : MonoBehaviour
 
         Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
         Vector3 pivot = target.position + Vector3.up * ShoulderHeight;
-        Vector3 cameraOffset = rotation * offset;
+        Vector3 cameraOffset = rotation * (offset + GetShakeOffset());
 
         float distance = cameraOffset.magnitude;
         Vector3 direction = cameraOffset.normalized;
