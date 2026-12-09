@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.AI;
 
 [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
@@ -27,6 +27,11 @@ public class ZombieMovement : MonoBehaviour
     [SerializeField, Min(0.1f)] private float chargeDuration = 1.2f;
     [SerializeField, Min(0.1f)] private float recoveryDuration = 1.2f;
     [SerializeField, Min(0.1f)] private float chargeCooldown = 5f;
+
+    [Header("Предупреждение перед рывком")]
+    [SerializeField] private Transform chargeWarning;
+
+    private Transform warningCamera;
 
     private enum State
     {
@@ -128,6 +133,8 @@ public class ZombieMovement : MonoBehaviour
 
     private void LateUpdate()
     {
+        UpdateChargeWarning();
+
         if (animator == null)
             return;
 
@@ -273,6 +280,34 @@ public class ZombieMovement : MonoBehaviour
             animator.SetBool("IsMoving", false);
     }
 
+    private void UpdateChargeWarning()
+    {
+        if (chargeWarning == null)
+            return;
+
+        bool visible = canCharge &&
+            state == State.Windup &&
+            AgentReady &&
+            CanAct();
+
+        if (chargeWarning.gameObject.activeSelf != visible)
+            chargeWarning.gameObject.SetActive(visible);
+
+        if (!visible)
+            return;
+
+        if (warningCamera == null)
+        {
+            Camera currentCamera = Camera.main;
+
+            if (currentCamera != null)
+                warningCamera = currentCamera.transform;
+        }
+
+        if (warningCamera != null)
+            chargeWarning.rotation = warningCamera.rotation;
+    }
+
     private bool UpdateDetection()
     {
         float distance = DistanceToTarget();
@@ -346,6 +381,9 @@ public class ZombieMovement : MonoBehaviour
 
     private void ForgetTarget()
     {
+        if (chargeWarning != null)
+            chargeWarning.gameObject.SetActive(false);
+
         hasDetectedTarget = false;
         canSeeTarget = false;
         hitResolved = true;
