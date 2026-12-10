@@ -97,6 +97,9 @@ public class CourtyardStage : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale <= 0f)
+            return;
+
         if (!IsActivated || IsComplete || session == null || session.IsFinished)
             return;
 

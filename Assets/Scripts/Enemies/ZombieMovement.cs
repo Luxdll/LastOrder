@@ -86,6 +86,9 @@ public class ZombieMovement : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale <= 0f)
+            return;
+
         if (!AgentReady)
             return;
 

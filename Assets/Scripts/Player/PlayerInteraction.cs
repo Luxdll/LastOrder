@@ -31,6 +31,9 @@ public class PlayerInteraction : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale <= 0f)
+            return;
+
         bool inputAvailable = MobileInputMode.IsActive ||
             Cursor.lockState == CursorLockMode.Locked;
 

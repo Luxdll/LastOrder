@@ -55,6 +55,9 @@ public class ParkingStage : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale <= 0f)
+            return;
+
         if (IsActive && !IsDelivered && session != null && !session.IsFinished && enemies != null)
             enemies.Tick();
     }

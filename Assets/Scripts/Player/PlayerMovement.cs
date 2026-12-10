@@ -36,6 +36,9 @@ public class PlayerMovement : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale <= 0f)
+            return;
+
         Vector2 input = moveAction.ReadValue<Vector2>();
 
         Vector2 tiltInput =

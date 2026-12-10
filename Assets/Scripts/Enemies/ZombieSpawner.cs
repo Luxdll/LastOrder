@@ -160,6 +160,9 @@ public class ZombieSpawner : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale <= 0f)
+            return;
+
         if (IsFinished ||
             IsCleared ||
             playerHealth.IsDead ||

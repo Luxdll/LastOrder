@@ -57,6 +57,9 @@ public class PlayerShooting : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (Time.timeScale <= 0f)
+            return;
+
         bool inputAvailable = MobileInputMode.IsActive ||
             Cursor.lockState == CursorLockMode.Locked;
 
