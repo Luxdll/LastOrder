@@ -30,7 +30,8 @@ public class RunSession : MonoBehaviour
 
     public int KilledCount =>
         (spawner != null ? spawner.KilledCount : 0) +
-        (courtyard != null ? courtyard.KilledCount : 0);
+        (courtyard != null ? courtyard.KilledCount : 0) +
+        (parking != null ? parking.KilledCount : 0);
 
     public int RemainingHealth => health.CurrentHealth;
 

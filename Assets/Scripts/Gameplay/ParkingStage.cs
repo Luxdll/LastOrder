@@ -8,7 +8,11 @@ public class ParkingStage : MonoBehaviour
     [SerializeField] private Transform deliveryPoint;
     [SerializeField, Min(0.1f)] private float deliveryRadius = 2.6f;
 
+    [SerializeField] private ParkingEnemies enemies;
+
     private InteractionHighlight vehicleHighlight;
+
+    public int KilledCount => enemies != null ? enemies.KilledCount : 0;
 
     public bool IsActive { get; private set; }
     public bool IsDelivered { get; private set; }
@@ -49,6 +53,12 @@ public class ParkingStage : MonoBehaviour
             vehicleHighlight.SetHighlighted(false);
     }
 
+    private void Update()
+    {
+        if (IsActive && !IsDelivered && session != null && !session.IsFinished && enemies != null)
+            enemies.Tick();
+    }
+
     public void Enter(RunSession arrivingSession)
     {
         if (IsActive || arrivingSession != session || session == null ||
@@ -58,6 +68,9 @@ public class ParkingStage : MonoBehaviour
         }
 
         IsActive = true;
+
+        if (enemies != null)
+            enemies.Begin();
 
         if (vehicleHighlight != null)
             vehicleHighlight.SetHighlighted(true);
