@@ -10,6 +10,7 @@ public class PlayerInteraction : MonoBehaviour
     [SerializeField, Min(0.1f)] private float pickupRadius = 2f;
     [SerializeField] private TMP_Text promptText;
     [SerializeField] private CourtyardStage courtyard;
+    [SerializeField] private ParkingStage parking;
     [SerializeField] private OnScreenButton mobilePickupButton;
 
     private Health health;
@@ -38,6 +39,21 @@ public class PlayerInteraction : MonoBehaviour
             !inputAvailable)
         {
             SetPrompt(string.Empty);
+            return;
+        }
+
+        if (parking != null && parking.CanDeliver)
+        {
+            SetPrompt(MobileInputMode.IsActive
+                ? "ПОДОБРАТЬ — доставить заказ"
+                : "E — доставить заказ");
+
+            if (ReadPickupInput())
+            {
+                parking.Deliver();
+                SetPrompt(string.Empty);
+            }
+
             return;
         }
 

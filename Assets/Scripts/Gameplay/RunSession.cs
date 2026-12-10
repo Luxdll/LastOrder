@@ -9,6 +9,7 @@ public class RunSession : MonoBehaviour
     [SerializeField] private ZombieSpawner spawner;
     [SerializeField] private AudioSource music;
     [SerializeField] private CourtyardStage courtyard;
+    [SerializeField] private ParkingStage parking;
 
     private Health health;
     private PlayerMovement movement;
@@ -85,7 +86,8 @@ public class RunSession : MonoBehaviour
             health.IsDead ||
             spawner == null ||
             !spawner.IsCleared ||
-            (courtyard != null && !courtyard.IsComplete))
+            (courtyard != null && !courtyard.IsComplete) ||
+            (parking != null && !parking.IsDelivered))
         {
             return;
         }

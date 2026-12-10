@@ -5,6 +5,8 @@ public class FinishZone : MonoBehaviour
 {
     [SerializeField] private CourtyardStage courtyard;
     [SerializeField] private bool startCourtyard;
+    [SerializeField] private ParkingStage parking;
+    [SerializeField] private bool startParking;
     private void OnTriggerEnter(Collider other)
     {
         RunSession session =
@@ -16,6 +18,11 @@ public class FinishZone : MonoBehaviour
             {
                 if (courtyard != null)
                     courtyard.Enter(session);
+            }
+            else if (startParking)
+            {
+                if (parking != null)
+                    parking.Enter(session);
             }
             else
             {

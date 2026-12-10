@@ -7,6 +7,7 @@ public class ZombieCounterUI : MonoBehaviour
 {
     [SerializeField] private ZombieSpawner spawner;
     [SerializeField] private CourtyardStage courtyard;
+    [SerializeField] private ParkingStage parking;
 
     private TMP_Text counterText;
     private int displayedRemaining = -1;
@@ -38,6 +39,12 @@ public class ZombieCounterUI : MonoBehaviour
     private void LateUpdate()
     {
         RefreshBossBar();
+
+        if (parking != null && parking.IsActive)
+        {
+            counterText.text = parking.IsDelivered ? "Заказ доставлен" : "Дойдите до машины";
+            return;
+        }
         if (courtyard != null && courtyard.IsActive)
         {
             string message = courtyard.IsComplete
