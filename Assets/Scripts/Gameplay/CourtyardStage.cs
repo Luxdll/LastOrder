@@ -86,6 +86,7 @@ public class CourtyardStage : MonoBehaviour
             return;
 
         IsActivated = true;
+        CombatFeedback.ActivatePanel(controlPanel.position);
 
         if (panelHighlight != null)
             panelHighlight.SetHighlighted(false);

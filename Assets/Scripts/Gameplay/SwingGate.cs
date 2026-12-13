@@ -30,6 +30,7 @@ public class SwingGate : MonoBehaviour
         }
 
         isOpening = true;
+        CombatFeedback.OpenGate((leftHinge.position + rightHinge.position) * 0.5f);
         StartCoroutine(OpenRoutine());
     }
 

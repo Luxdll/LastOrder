@@ -10,6 +10,10 @@ public class CombatFeedback : MonoBehaviour
     private AudioClip hitClip;
     private AudioClip surfaceClip;
     private AudioClip hurtClip;
+    private AudioClip pickupClip;
+    private AudioClip panelClip;
+    private AudioClip gateClip;
+    private AudioClip deliveryClip;
     private Material burstMaterial;
     private Health playerHealth;
     private GameObject markerCanvas;
@@ -36,6 +40,10 @@ public class CombatFeedback : MonoBehaviour
         hitClip = CreateSound("BagZombieImpact", 0.16f, 1);
         surfaceClip = CreateSound("BagSurfaceImpact", 0.13f, 2);
         hurtClip = CreateSound("CourierHurt", 0.23f, 3);
+        pickupClip = CreateInteractionSound("MedkitPickup", 0.42f, 0);
+        panelClip = CreateInteractionSound("ControlPanelConfirm", 0.24f, 1);
+        gateClip = CreateInteractionSound("GateHinge", 1.1f, 2);
+        deliveryClip = CreateInteractionSound("OrderDelivered", 0.72f, 3);
         for (int i = 0; i < voices.Length; i++)
         {
             GameObject voice = new GameObject("EffectVoice" + i);
@@ -94,6 +102,30 @@ public class CombatFeedback : MonoBehaviour
             instance.markerUntil = Time.time + 0.16f;
             instance.marker.alpha = 1f;
         }
+    }
+
+    public static void Pickup(Vector3 position)
+    {
+        if (instance != null)
+            instance.Play(instance.pickupClip, position, 0.30f, 0.15f);
+    }
+
+    public static void ActivatePanel(Vector3 position)
+    {
+        if (instance != null)
+            instance.Play(instance.panelClip, position, 0.32f, 0.45f);
+    }
+
+    public static void OpenGate(Vector3 position)
+    {
+        if (instance != null)
+            instance.Play(instance.gateClip, position, 0.35f, 0.8f);
+    }
+
+    public static void Deliver(Vector3 position)
+    {
+        if (instance != null)
+            instance.Play(instance.deliveryClip, position, 0.32f, 0f);
     }
 
     private void PlayHurt()
@@ -215,6 +247,48 @@ public class CombatFeedback : MonoBehaviour
         return clip;
     }
 
+    private static AudioClip CreateInteractionSound(string name, float duration, int kind)
+    {
+        const int rate = 22050;
+        float[] samples = new float[Mathf.CeilToInt(rate * duration)];
+        System.Random noise = new System.Random(130 + kind);
+        float low = 0f;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / rate;
+            float x = t / duration;
+            float sample;
+            if (kind == 2)
+            {
+                float random = (float)noise.NextDouble() * 2f - 1f;
+                low += (random - low) * 0.08f;
+                float friction = Mathf.Sin(2f * Mathf.PI * (190f * t + 36f * t * t));
+                float envelope = Mathf.Min(t / 0.025f, 1f) * Mathf.Pow(1f - x, 1.5f);
+                sample = (low * 0.55f + friction * 0.12f) * envelope;
+                // A short latch click precedes the softer hinge movement.
+                sample += random * Mathf.Exp(-t * 70f) * Mathf.Min(t / 0.003f, 1f) * 0.25f;
+            }
+            else
+            {
+                int notes = kind == 1 ? 2 : 3;
+                float step = duration / notes;
+                int note = Mathf.Min(notes - 1, Mathf.FloorToInt(t / step));
+                float localTime = t - note * step;
+                float frequency = kind == 0 ? 523.25f : kind == 1 ? 392f : 659.25f;
+                frequency *= Mathf.Pow(2f, (note == 0 ? 0f : note == 1 ? 4f : 7f) / 12f);
+                float attack = Mathf.Min(localTime / 0.006f, 1f);
+                float release = Mathf.Clamp01((step - localTime) / 0.03f);
+                float envelope = attack * release * Mathf.Exp(-localTime * 12f);
+                sample = (Mathf.Sin(2f * Mathf.PI * frequency * localTime)
+                    + 0.12f * Mathf.Sin(4f * Mathf.PI * frequency * localTime)) * envelope * 0.38f;
+            }
+            samples[i] = sample;
+        }
+        AudioClip clip = AudioClip.Create(name, samples.Length, 1, rate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
     private void OnDestroy()
     {
         if (playerHealth != null)
@@ -227,6 +301,10 @@ public class CombatFeedback : MonoBehaviour
         Destroy(hitClip);
         Destroy(surfaceClip);
         Destroy(hurtClip);
+        Destroy(pickupClip);
+        Destroy(panelClip);
+        Destroy(gateClip);
+        Destroy(deliveryClip);
         if (instance == this)
             instance = null;
     }

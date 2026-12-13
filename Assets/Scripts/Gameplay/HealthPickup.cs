@@ -38,6 +38,7 @@ public class HealthPickup : MonoBehaviour
         }
 
         isCollected = true;
+        CombatFeedback.Pickup(transform.position);
 
         gameObject.SetActive(false);
         Destroy(gameObject);

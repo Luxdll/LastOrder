@@ -90,6 +90,8 @@ public class ParkingStage : MonoBehaviour
             vehicleHighlight.SetHighlighted(false);
 
         session.CompleteDelivery();
+        if (session.IsDelivered)
+            CombatFeedback.Deliver(deliveryPoint.position);
     }
 
     private bool HasClearSight()
