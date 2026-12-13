@@ -53,6 +53,7 @@ public class OrderBagGun : MonoBehaviour
         }
 
         isLaunched = true;
+        CombatFeedback.Throw(CenterPosition);
 
         body.linearVelocity = initialVelocity;
         body.angularVelocity = Random.onUnitSphere * spinSpeed;
@@ -74,10 +75,16 @@ public class OrderBagGun : MonoBehaviour
             Health health =
                 collision.collider.GetComponentInParent<Health>();
 
-            if (health != null)
+            bool hitLivingEnemy = health != null && !health.IsDead;
+            ContactPoint contact = collision.GetContact(0);
+
+            if (hitLivingEnemy)
             {
                 health.TakeDamage(damage);
             }
+
+            CombatFeedback.Impact(contact.point, contact.normal,
+                hitLivingEnemy, hitLivingEnemy && health.IsDead);
         }
 
         Destroy(gameObject);

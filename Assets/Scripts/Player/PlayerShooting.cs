@@ -35,6 +35,7 @@ public class PlayerShooting : MonoBehaviour
     {
         aimCamera = Camera.main;
         movement = GetComponent<PlayerMovement>();
+        CombatFeedback.Initialize(GetComponent<Health>());
         animator = GetComponentInChildren<Animator>();
 
         attackAction = InputSystem.actions.FindAction(
