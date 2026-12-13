@@ -35,6 +35,9 @@ public class StartScreenUI : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         BuildScreen();
+
+        if (RunResultUI.ConsumeRetryRequest())
+            BeginDelivery();
     }
 
     private void BuildScreen()
