@@ -3,6 +3,7 @@ using UnityEngine;
 public class CourtyardStage : MonoBehaviour
 {
     [SerializeField] private RunSession session;
+    [SerializeField] private MusicPlayback music;
     [SerializeField] private ZombieSpawner warehouseSpawner;
     [SerializeField] private Transform controlPanel;
     [SerializeField] private SwingGate exitGate;
@@ -75,6 +76,9 @@ public class CourtyardStage : MonoBehaviour
         }
 
         IsActive = true;
+
+        if (music != null)
+            music.PlayCourtyardBeat();
 
         if (panelHighlight != null)
             panelHighlight.SetHighlighted(true);

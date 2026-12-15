@@ -9964,6 +9964,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 113c6fe4152b9114eb725a13e84dd780, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  courtyardBeat: {fileID: 8300000, guid: 6fd1d21c18e549d2bb12cb67cdfabf53, type: 3}
 --- !u!114 &1932335449
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -21976,6 +21977,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   session: {fileID: 1339983350}
+  music: {fileID: 1932335448}
   warehouseSpawner: {fileID: 176667005}
   controlPanel: {fileID: 910000000000005325}
   exitGate: {fileID: 910000000000006002}
